@@ -44,6 +44,7 @@ export default function App() {
   const [search, setSearch] = useState('');
   const [spvFilter, setSpvFilter] = useState('ALL');
   const [valFilter, setValFilter] = useState('ALL');
+  const [tipeMuatanFilter, setTipeMuatanFilter] = useState('ALL');
   const [colFilters, setColFilters] = useState({});
   const [sortConfig, setSortConfig] = useState({ key: null, dir: null });
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
@@ -231,6 +232,8 @@ export default function App() {
     const q = search.trim().toLowerCase();
     return data.logClosing.filter((u) => {
       if (spvFilter !== 'ALL' && u.supervisor !== spvFilter) return false;
+      if (tipeMuatanFilter === 'KOSONG' && !isKosongan(u.muatanTerakhir)) return false;
+      if (tipeMuatanFilter === 'ISI' && isKosongan(u.muatanTerakhir)) return false;
       if (q) {
         const hay = `${u.noPolice} ${u.driver} ${u.location} ${u.doSaatIni} ${u.muatanTerakhir}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -243,7 +246,7 @@ export default function App() {
       if (valFilter === 'DRAFT' && !dirtySet.has(u.noPolice)) return false;
       return true;
     });
-  }, [data, spvFilter, search, valFilter, drafts, dirtySet]);
+  }, [data, spvFilter, tipeMuatanFilter, search, valFilter, drafts, dirtySet]);
 
   const optionsByColumn = useMemo(() => {
     const out = {};
@@ -306,6 +309,7 @@ export default function App() {
 
   const hasActiveFilter =
     spvFilter !== 'ALL' ||
+    tipeMuatanFilter !== 'ALL' ||
     search.trim() !== '' ||
     valFilter !== 'ALL' ||
     totalActiveColFilters > 0 ||
@@ -399,6 +403,7 @@ export default function App() {
                   setSearch('');
                   setSpvFilter('ALL');
                   setValFilter('ALL');
+                  setTipeMuatanFilter('ALL');
                   setColFilters({});
                   setSortConfig({ key: null, dir: null });
                 }}
@@ -432,7 +437,7 @@ export default function App() {
           </div>
         </div>
 
-        <div className="bg-white rounded-xl p-3 shadow-sm grid grid-cols-1 md:grid-cols-3 gap-2">
+        <div className="bg-white rounded-xl p-3 shadow-sm grid grid-cols-1 md:grid-cols-4 gap-2">
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -442,7 +447,7 @@ export default function App() {
           <select
             value={spvFilter}
             onChange={(e) => setSpvFilter(e.target.value)}
-            className="border rounded-lg px-3 py-2 text-sm"
+            className="border rounded-lg px-3 py-2 text-sm bg-white"
           >
             <option value="ALL">Semua Supervisor</option>
             {supervisors.map((s) => (
@@ -454,12 +459,21 @@ export default function App() {
           <select
             value={valFilter}
             onChange={(e) => setValFilter(e.target.value)}
-            className="border rounded-lg px-3 py-2 text-sm"
+            className="border rounded-lg px-3 py-2 text-sm bg-white"
           >
             <option value="ALL">Semua Status Validasi</option>
             <option value="DRAFT">Draft (Belum Save)</option>
             <option value="PENDING">Pending Validasi</option>
             <option value="DONE">Sudah Tervalidasi</option>
+          </select>
+          <select
+            value={tipeMuatanFilter}
+            onChange={(e) => setTipeMuatanFilter(e.target.value)}
+            className="border rounded-lg px-3 py-2 text-sm bg-white"
+          >
+            <option value="ALL">Tipe Muatan (Semua)</option>
+            <option value="ISI">ISI</option>
+            <option value="KOSONG">KOSONG</option>
           </select>
 
           <button

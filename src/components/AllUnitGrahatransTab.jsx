@@ -30,6 +30,7 @@ export default function AllUnitGrahatransTab({ apiUrl, isActive }) {
   const [search, setSearch] = useState('');
   const [selectedSite, setSelectedSite] = useState('');
   const [selectedSupervisor, setSelectedSupervisor] = useState('');
+  const [tipeMuatanFilter, setTipeMuatanFilter] = useState('ALL');
   const [colFilters, setColFilters] = useState({});
   const [sortConfig, setSortConfig] = useState({ key: null, dir: null });
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
@@ -81,13 +82,15 @@ export default function AllUnitGrahatransTab({ apiUrl, isActive }) {
     return rows.filter((r) => {
       if (selectedSite && String(r.site || '').trim() !== selectedSite) return false;
       if (selectedSupervisor && String(r.supervisor || '').trim() !== selectedSupervisor) return false;
+      if (tipeMuatanFilter === 'KOSONG' && !isKosongan(r.doTerakhir)) return false;
+      if (tipeMuatanFilter === 'ISI' && isKosongan(r.doTerakhir)) return false;
       if (q) {
         const haystack = COLUMNS.map((c) => String(r[c.key] || '')).join(' ').toLowerCase();
         if (!haystack.includes(q)) return false;
       }
       return true;
     });
-  }, [rows, search, selectedSite, selectedSupervisor]);
+  }, [rows, search, selectedSite, selectedSupervisor, tipeMuatanFilter]);
 
   const optionsByColumn = useMemo(() => {
     const out = {};
@@ -154,6 +157,7 @@ export default function AllUnitGrahatransTab({ apiUrl, isActive }) {
     setSearch('');
     setSelectedSite('');
     setSelectedSupervisor('');
+    setTipeMuatanFilter('ALL');
     setColFilters({});
     setSortConfig({ key: null, dir: null });
     setPage(1);
@@ -225,6 +229,19 @@ export default function AllUnitGrahatransTab({ apiUrl, isActive }) {
           ))}
         </select>
 
+        <select
+          value={tipeMuatanFilter}
+          onChange={(e) => {
+            setTipeMuatanFilter(e.target.value);
+            setPage(1);
+          }}
+          className="rounded border border-gray-300 px-2.5 py-1.5 text-xs bg-white focus:border-blue-500 focus:outline-none"
+        >
+          <option value="ALL">Tipe Muatan (Semua)</option>
+          <option value="ISI">ISI</option>
+          <option value="KOSONG">KOSONG</option>
+        </select>
+
         <button
           type="button"
           onClick={() => setMobileFilterOpen(true)}
@@ -241,6 +258,7 @@ export default function AllUnitGrahatransTab({ apiUrl, isActive }) {
         {(search ||
           selectedSite ||
           selectedSupervisor ||
+          tipeMuatanFilter !== 'ALL' ||
           totalActiveColFilters > 0 ||
           sortConfig.dir) && (
           <button
