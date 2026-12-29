@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   ColumnHeaderFilter,
   MobileColumnFilterDrawer,
+  compareValuesByType,
   isKosongan,
 } from './components/ColumnHeaderFilter';
 
@@ -28,7 +29,7 @@ const FILTER_COLUMNS = [
   { key: 'driver', label: 'Driver' },
   { key: 'supervisor', label: 'Supervisor' },
   { key: 'activity', label: 'Status TMS' },
-  { key: 'durationClean', label: 'Duration' },
+  { key: 'durationClean', label: 'Duration', sortType: 'duration' },
   { key: 'location', label: 'Location' },
   { key: 'doSaatIni', label: 'DO Saat Ini' },
   { key: 'muatanTerakhir', label: 'DO Terakhir' },
@@ -44,6 +45,7 @@ export default function App() {
   const [spvFilter, setSpvFilter] = useState('ALL');
   const [valFilter, setValFilter] = useState('ALL');
   const [colFilters, setColFilters] = useState({});
+  const [sortConfig, setSortConfig] = useState({ key: null, dir: null });
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [expandedCards, setExpandedCards] = useState({});
   const [loading, setLoading] = useState(true);
@@ -224,7 +226,6 @@ export default function App() {
     return String(u[key] || '').trim();
   };
 
-  // 1. Filter bar atas (Search, Supervisor, Status Validasi)
   const scopeUnits = useMemo(() => {
     if (!data) return [];
     const q = search.trim().toLowerCase();
@@ -244,7 +245,6 @@ export default function App() {
     });
   }, [data, spvFilter, search, valFilter, drafts, dirtySet]);
 
-  // 2. Opsi filter bertingkat untuk tiap kolom (dependent ke scopeUnits + filter kolom LAIN)
   const optionsByColumn = useMemo(() => {
     const out = {};
     FILTER_COLUMNS.forEach((col) => {
@@ -263,16 +263,26 @@ export default function App() {
     return out;
   }, [scopeUnits, colFilters, drafts, dirtySet]);
 
-  // 3. Hasil akhir setelah filter kolom bertingkat
   const filteredUnits = useMemo(() => {
-    return scopeUnits.filter((u) =>
+    const list = scopeUnits.filter((u) =>
       FILTER_COLUMNS.every((col) => {
         const active = colFilters[col.key];
         if (!active || active.length === 0) return true;
         return active.includes(getColumnValue(u, col.key));
       })
     );
-  }, [scopeUnits, colFilters, drafts, dirtySet]);
+
+    if (!sortConfig.key || !sortConfig.dir) return list;
+    const col = FILTER_COLUMNS.find((c) => c.key === sortConfig.key);
+    return [...list].sort((a, b) =>
+      compareValuesByType(
+        getColumnValue(a, sortConfig.key),
+        getColumnValue(b, sortConfig.key),
+        col?.sortType || 'text',
+        sortConfig.dir
+      )
+    );
+  }, [scopeUnits, colFilters, sortConfig, drafts, dirtySet]);
 
   const totalActiveColFilters = useMemo(
     () => Object.values(colFilters).reduce((sum, arr) => sum + (arr ? arr.length : 0), 0),
@@ -298,10 +308,15 @@ export default function App() {
     spvFilter !== 'ALL' ||
     search.trim() !== '' ||
     valFilter !== 'ALL' ||
-    totalActiveColFilters > 0;
+    totalActiveColFilters > 0 ||
+    !!sortConfig.dir;
 
   const setColumnFilter = (key, values) => {
     setColFilters((prev) => ({ ...prev, [key]: values }));
+  };
+
+  const handleSortChange = (key, dir) => {
+    setSortConfig({ key: dir ? key : null, dir });
   };
 
   if (loading && !data) return <div className="p-6 text-sm">Memuat Daily Card Unit Bandung...</div>;
@@ -309,7 +324,6 @@ export default function App() {
   return (
     <div className="min-h-screen bg-slate-100 pb-28 md:pb-8 p-3 md:p-6 text-slate-900">
       <div className="max-w-[1560px] mx-auto space-y-3 md:space-y-4">
-        {/* Header */}
         <div className="bg-white rounded-xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-lg md:text-xl font-bold">Daily Card Unit Bandung</h1>
@@ -386,6 +400,7 @@ export default function App() {
                   setSpvFilter('ALL');
                   setValFilter('ALL');
                   setColFilters({});
+                  setSortConfig({ key: null, dir: null });
                 }}
                 className="text-blue-700 font-semibold hover:underline"
               >
@@ -417,7 +432,6 @@ export default function App() {
           </div>
         </div>
 
-        {/* Filter Bar Atas */}
         <div className="bg-white rounded-xl p-3 shadow-sm grid grid-cols-1 md:grid-cols-3 gap-2">
           <input
             value={search}
@@ -453,16 +467,15 @@ export default function App() {
             onClick={() => setMobileFilterOpen(true)}
             className="md:hidden inline-flex items-center justify-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700"
           >
-            Filter Kolom (Bertingkat)
-            {totalActiveColFilters > 0 && (
+            Filter & Urut Kolom
+            {(totalActiveColFilters > 0 || sortConfig.dir) && (
               <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] text-white">
-                {totalActiveColFilters}
+                {totalActiveColFilters + (sortConfig.dir ? 1 : 0)}
               </span>
             )}
           </button>
         </div>
 
-        {/* MOBILE */}
         <div className="md:hidden space-y-2.5">
           {filteredUnits.map((u) => {
             const cur = drafts[u.noPolice] || { statusValidasi: '', catatan: '' };
@@ -579,7 +592,6 @@ export default function App() {
           })}
         </div>
 
-        {/* DESKTOP */}
         <div className="hidden md:block bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
           <table className="w-full text-xs text-left border-collapse">
             <thead className="bg-slate-800 text-white sticky top-0 z-10">
@@ -597,6 +609,9 @@ export default function App() {
                       options={optionsByColumn[col.key] || []}
                       selected={colFilters[col.key] || []}
                       onChange={(vals) => setColumnFilter(col.key, vals)}
+                      sortType={col.sortType || 'text'}
+                      sortDir={sortConfig.key === col.key ? sortConfig.dir : null}
+                      onSortChange={(dir) => handleSortChange(col.key, dir)}
                       align={idx >= FILTER_COLUMNS.length - 3 ? 'right' : 'left'}
                     />
                   </th>
@@ -704,7 +719,6 @@ export default function App() {
         </div>
       </div>
 
-      {/* Sticky Save Bar khusus HP */}
       <div className="md:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 p-3 shadow-lg flex items-center justify-between gap-2">
         <div className="text-xs">
           <div className="font-semibold text-amber-900">{dirtyItems.length} draft belum save</div>
@@ -738,8 +752,13 @@ export default function App() {
         columns={FILTER_COLUMNS}
         filters={colFilters}
         optionsByColumn={optionsByColumn}
+        sortConfig={sortConfig}
+        onSortChange={handleSortChange}
         onChangeColumn={setColumnFilter}
-        onResetAll={() => setColFilters({})}
+        onResetAll={() => {
+          setColFilters({});
+          setSortConfig({ key: null, dir: null });
+        }}
       />
     </div>
   );

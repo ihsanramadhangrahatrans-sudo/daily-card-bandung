@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ColumnHeaderFilter,
   MobileColumnFilterDrawer,
+  compareValuesByType,
   isKosongan,
 } from './ColumnHeaderFilter';
 
@@ -12,7 +13,7 @@ const COLUMNS = [
   { key: 'supervisor', label: 'Supervisor' },
   { key: 'site', label: 'Site' },
   { key: 'activity', label: 'Activity' },
-  { key: 'duration', label: 'Duration' },
+  { key: 'duration', label: 'Duration', sortType: 'duration' },
   { key: 'posisi', label: 'Posisi' },
   { key: 'doTerakhir', label: 'DO Terakhir' },
 ];
@@ -30,6 +31,7 @@ export default function AllUnitGrahatransTab({ apiUrl, isActive }) {
   const [selectedSite, setSelectedSite] = useState('');
   const [selectedSupervisor, setSelectedSupervisor] = useState('');
   const [colFilters, setColFilters] = useState({});
+  const [sortConfig, setSortConfig] = useState({ key: null, dir: null });
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [page, setPage] = useState(1);
 
@@ -58,7 +60,6 @@ export default function AllUnitGrahatransTab({ apiUrl, isActive }) {
     }
   }, [isActive, loadedOnce]);
 
-  // 1. Opsi filter bar atas (dependent: Site <-> Supervisor)
   const siteOptions = useMemo(() => {
     const base = selectedSupervisor
       ? rows.filter((r) => String(r.supervisor || '') === selectedSupervisor)
@@ -75,7 +76,6 @@ export default function AllUnitGrahatransTab({ apiUrl, isActive }) {
     ).sort();
   }, [rows, selectedSite]);
 
-  // 2. Base rows setelah filter bar atas + search global
   const baseRows = useMemo(() => {
     const q = search.trim().toLowerCase();
     return rows.filter((r) => {
@@ -89,7 +89,6 @@ export default function AllUnitGrahatransTab({ apiUrl, isActive }) {
     });
   }, [rows, search, selectedSite, selectedSupervisor]);
 
-  // 3. Opsi filter bertingkat untuk tiap kolom (berdasar baseRows & filter kolom LAIN)
   const optionsByColumn = useMemo(() => {
     const out = {};
     COLUMNS.forEach((col) => {
@@ -108,16 +107,26 @@ export default function AllUnitGrahatransTab({ apiUrl, isActive }) {
     return out;
   }, [baseRows, colFilters]);
 
-  // 4. Data akhir setelah semua filter kolom
   const filteredRows = useMemo(() => {
-    return baseRows.filter((r) =>
+    const list = baseRows.filter((r) =>
       COLUMNS.every((col) => {
         const active = colFilters[col.key];
         if (!active || active.length === 0) return true;
         return active.includes(String(r[col.key] || '').trim());
       })
     );
-  }, [baseRows, colFilters]);
+
+    if (!sortConfig.key || !sortConfig.dir) return list;
+    const col = COLUMNS.find((c) => c.key === sortConfig.key);
+    return [...list].sort((a, b) =>
+      compareValuesByType(
+        a[sortConfig.key],
+        b[sortConfig.key],
+        col?.sortType || 'text',
+        sortConfig.dir
+      )
+    );
+  }, [baseRows, colFilters, sortConfig]);
 
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -136,17 +145,22 @@ export default function AllUnitGrahatransTab({ apiUrl, isActive }) {
     setPage(1);
   };
 
+  const handleSortChange = (key, dir) => {
+    setSortConfig({ key: dir ? key : null, dir });
+    setPage(1);
+  };
+
   const resetAllFilters = () => {
     setSearch('');
     setSelectedSite('');
     setSelectedSupervisor('');
     setColFilters({});
+    setSortConfig({ key: null, dir: null });
     setPage(1);
   };
 
   return (
     <div className="mx-auto max-w-[1600px] p-4 space-y-3">
-      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-white p-3">
         <div>
           <h2 className="text-base font-bold text-slate-900">All Unit Grahatrans</h2>
@@ -167,7 +181,6 @@ export default function AllUnitGrahatransTab({ apiUrl, isActive }) {
         </button>
       </div>
 
-      {/* Filter Bar (tanpa No Police, dependent Site <-> Supervisor) */}
       <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-white p-3">
         <input
           type="text"
@@ -217,15 +230,19 @@ export default function AllUnitGrahatransTab({ apiUrl, isActive }) {
           onClick={() => setMobileFilterOpen(true)}
           className="inline-flex items-center gap-1.5 rounded border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-medium text-blue-700 md:hidden"
         >
-          Filter Kolom
-          {totalActiveColFilters > 0 && (
+          Filter & Urut
+          {(totalActiveColFilters > 0 || sortConfig.dir) && (
             <span className="rounded-full bg-blue-600 px-1.5 text-[10px] text-white">
-              {totalActiveColFilters}
+              {totalActiveColFilters + (sortConfig.dir ? 1 : 0)}
             </span>
           )}
         </button>
 
-        {(search || selectedSite || selectedSupervisor || totalActiveColFilters > 0) && (
+        {(search ||
+          selectedSite ||
+          selectedSupervisor ||
+          totalActiveColFilters > 0 ||
+          sortConfig.dir) && (
           <button
             type="button"
             onClick={resetAllFilters}
@@ -242,7 +259,6 @@ export default function AllUnitGrahatransTab({ apiUrl, isActive }) {
         </div>
       )}
 
-      {/* Desktop Table */}
       <div className="hidden overflow-x-auto rounded-lg border bg-white md:block">
         <table className="w-full border-collapse text-left text-xs">
           <thead className="sticky top-0 z-10 bg-gray-100 border-b">
@@ -254,6 +270,9 @@ export default function AllUnitGrahatransTab({ apiUrl, isActive }) {
                     options={optionsByColumn[col.key] || []}
                     selected={colFilters[col.key] || []}
                     onChange={(vals) => setColumnFilter(col.key, vals)}
+                    sortType={col.sortType || 'text'}
+                    sortDir={sortConfig.key === col.key ? sortConfig.dir : null}
+                    onSortChange={(dir) => handleSortChange(col.key, dir)}
                     align={idx >= COLUMNS.length - 2 ? 'right' : 'left'}
                   />
                 </th>
@@ -300,7 +319,6 @@ export default function AllUnitGrahatransTab({ apiUrl, isActive }) {
         </table>
       </div>
 
-      {/* Mobile Card View */}
       <div className="space-y-2.5 md:hidden">
         {pageRows.length === 0 ? (
           <div className="rounded-lg border bg-white p-6 text-center text-xs text-gray-400">
@@ -351,7 +369,6 @@ export default function AllUnitGrahatransTab({ apiUrl, isActive }) {
         )}
       </div>
 
-      {/* Pagination */}
       <div className="flex items-center justify-between rounded-lg border bg-white px-3 py-2 text-xs">
         <button
           type="button"
@@ -380,9 +397,12 @@ export default function AllUnitGrahatransTab({ apiUrl, isActive }) {
         columns={COLUMNS}
         filters={colFilters}
         optionsByColumn={optionsByColumn}
+        sortConfig={sortConfig}
+        onSortChange={handleSortChange}
         onChangeColumn={setColumnFilter}
         onResetAll={() => {
           setColFilters({});
+          setSortConfig({ key: null, dir: null });
           setPage(1);
         }}
       />
